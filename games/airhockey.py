@@ -144,6 +144,25 @@ def build_traj(order, pips_x):
 PLAYER_FLY_X0, PLAYER_FLY_Y0, PLAYER_FLY_XQ, PLAYER_FLY_YQ = build_traj(PLAYER_PIP_ORDER, PLAYER_PIPS_X)
 AI_FLY_X0, AI_FLY_Y0, AI_FLY_XQ, AI_FLY_YQ = build_traj(AI_PIP_ORDER, AI_PIPS_X)
 
+# ============ Crown dimensions ============
+BANNER_SIZE_FINAL = BANNER_SIZE + 2 * WIN_SCORE
+CROWN_BH = []
+CROWN_TW = []
+CROWN_CW = []
+CROWN_CH = []
+CROWN_CX = []
+for s in range(BANNER_SIZE, BANNER_SIZE_FINAL + 1, 2):
+    bh = s >> 2
+    tw = s // 6
+    cw = tw * 2
+    ch = bh // 2
+    cx = (s >> 1) - (cw >> 1)
+    CROWN_BH.append(bh)
+    CROWN_TW.append(tw)
+    CROWN_CW.append(cw)
+    CROWN_CH.append(ch)
+    CROWN_CX.append(cx)
+
 # ============ Colors ============
 COL_WALL = rgb(0x7080a0)
 COL_GOAL = rgb(0x40ff80)
@@ -157,6 +176,7 @@ COL_WALL_DIM = rgb(0x384050)
 COL_PLAYER_DIM = rgb(0x204080)
 COL_AI_DIM = rgb(0x802020)
 COL_GOAL_DIM = rgb(0x208040)
+COL_CROWN = rgb(0xffd040)
 
 PLAYER_PALETTE = [
     rgb(0x6070a0),
@@ -202,6 +222,11 @@ for i in range(WIN_SCORE):
 GOAL_FLYER = [1, -100, -100, FLYER_SIZE_START, FLYER_SIZE_START, 0]
 WINNER_BANNER = [1, -100, -100, BANNER_SIZE, BANNER_SIZE, 0]
 
+CROWN_BASE = [1, -100, -100, 1, 1, COL_CROWN]
+CROWN_L = [1, -100, -100, 1, 1, COL_CROWN]
+CROWN_C = [1, -100, -100, 1, 1, COL_CROWN]
+CROWN_R = [1, -100, -100, 1, 1, COL_CROWN]
+
 # ============ IDs ============
 def next_id(id, data):
     return id + len(data) // RECT_SIZE
@@ -222,11 +247,16 @@ PLAYER_PIPS_ID = next_id(PUCK_ID, PUCK)
 AI_PIPS_ID = next_id(PLAYER_PIPS_ID, PLAYER_PIPS)
 GOAL_FLYER_ID = next_id(AI_PIPS_ID, AI_PIPS)
 WINNER_BANNER_ID = next_id(GOAL_FLYER_ID, GOAL_FLYER)
+CROWN_BASE_ID = next_id(WINNER_BANNER_ID, WINNER_BANNER)
+CROWN_L_ID = next_id(CROWN_BASE_ID, CROWN_BASE)
+CROWN_C_ID = next_id(CROWN_L_ID, CROWN_L)
+CROWN_R_ID = next_id(CROWN_C_ID, CROWN_C)
 
 RECTANGLES_ALL = (TOP_WALL + BOT_WALL + LEFT_WALL_T + LEFT_WALL_B +
                   RIGHT_WALL_T + RIGHT_WALL_B + LEFT_GOAL + RIGHT_GOAL +
                   CENTER_LINE + PLAYER_PAD + AI_PAD + PUCK +
-                  PLAYER_PIPS + AI_PIPS + GOAL_FLYER + WINNER_BANNER)
+                  PLAYER_PIPS + AI_PIPS + GOAL_FLYER + WINNER_BANNER +
+                  CROWN_BASE + CROWN_L + CROWN_C + CROWN_R)
 
 main = f'''
 def main():
@@ -301,23 +331,58 @@ def move_player():
     poke(addr + {RECT_X}, px)
     poke(addr + {RECT_Y}, py)
 
+def predict_y(bx, by, vx, vy, target_x):
+    if vx <= 0:
+        return by
+    px = bx
+    py = by
+    steps = 0
+    while px < target_x:
+        px += vx
+        py += vy
+        if py < {FY_MIN}:
+            py = {FY_MIN}
+            vy = -vy
+        elif py > {FY_MAX - PUCK_SIZE}:
+            py = {FY_MAX - PUCK_SIZE}
+            vy = -vy
+        steps += 1
+        if steps > 60:
+            return py
+    return py
+
 def move_ai():
     ai_timer -= 1
     if ai_timer <= 0:
-        ai_timer = {AI_REACTION_DELAY}
+        ai_delay = {AI_REACTION_DELAY}
+        if player_score >= 4:
+            ai_delay = 4
+        if player_score >= 6:
+            ai_delay = 2
+        ai_timer = ai_delay
+
         puck_addr = rect_addr({PUCK_ID})
         bx = peek(puck_addr + {RECT_X})
         by = peek(puck_addr + {RECT_Y})
-        tx = {AI_HOME_X}
-        ty = by + {PUCK_HALF} - {PADDLE_HALF}
+
         if bx > {SCREEN_W // 2}:
-            tx = bx + {PUCK_HALF} - {PADDLE_HALF}
+            tx = bx + {PUCK_SIZE}
+            ty = by + {PUCK_HALF} - {PADDLE_HALF}
+        else:
+            tx = {AI_HOME_X}
+            if puck_vx > 0:
+                ty = predict_y(bx, by, puck_vx, puck_vy, tx) + {PUCK_HALF} - {PADDLE_HALF}
+            else:
+                ty = by + {PUCK_HALF} - {PADDLE_HALF}
+
         if tx < {AI_X_MIN}: tx = {AI_X_MIN}
         if tx > {AI_X_MAX}: tx = {AI_X_MAX}
         if ty < {AI_Y_MIN}: ty = {AI_Y_MIN}
         if ty > {AI_Y_MAX}: ty = {AI_Y_MAX}
+        
         ai_target_x = tx
         ai_target_y = ty
+
     addr = rect_addr({AI_PAD_ID})
     px = peek(addr + {RECT_X})
     py = peek(addr + {RECT_Y})
@@ -333,6 +398,20 @@ def move_ai():
     if px > {AI_X_MAX}: px = {AI_X_MAX}
     if py < {AI_Y_MIN}: py = {AI_Y_MIN}
     if py > {AI_Y_MAX}: py = {AI_Y_MAX}
+
+    puck_addr = rect_addr({PUCK_ID})
+    bx = peek(puck_addr + {RECT_X})
+    by = peek(puck_addr + {RECT_Y})
+    if (px + {PADDLE_SIZE} > bx) & (px < bx + {PUCK_SIZE}) & (py + {PADDLE_SIZE} > by) & (py < by + {PUCK_SIZE}):
+        if bx + {PUCK_SIZE} >= {FX_MAX} - 2:
+            if px > peek(addr + {RECT_X}): px = peek(addr + {RECT_X})
+        if bx <= {FX_MIN} + 2:
+            if px < peek(addr + {RECT_X}): px = peek(addr + {RECT_X})
+        if by + {PUCK_SIZE} >= {FY_MAX} - 2:
+            if py > peek(addr + {RECT_Y}): py = peek(addr + {RECT_Y})
+        if by <= {FY_MIN} + 2:
+            if py < peek(addr + {RECT_Y}): py = peek(addr + {RECT_Y})
+
     poke(addr + {RECT_X}, px)
     poke(addr + {RECT_Y}, py)
     ai_vx = vx
@@ -366,6 +445,12 @@ def move_puck():
         col_vx = -col_vx
     collide({PLAYER_PAD_ID}, player_vx, player_vy)
     collide({AI_PAD_ID}, ai_vx, ai_vy)
+
+    if col_x < {FX_MIN}: col_x = {FX_MIN}
+    if col_x > {FX_MAX - PUCK_SIZE}: col_x = {FX_MAX - PUCK_SIZE}
+    if col_y < {FY_MIN}: col_y = {FY_MIN}
+    if col_y > {FY_MAX - PUCK_SIZE}: col_y = {FY_MAX - PUCK_SIZE}
+
     if col_vx > {PUCK_MAX_SPEED}: col_vx = {PUCK_MAX_SPEED}
     if col_vx < -{PUCK_MAX_SPEED}: col_vx = -{PUCK_MAX_SPEED}
     if col_vy > {PUCK_MAX_SPEED}: col_vy = {PUCK_MAX_SPEED}
@@ -385,6 +470,38 @@ def collide(pad_id, pad_vx, pad_vy):
         if adx < 0: adx = -adx
         ady = dy
         if ady < 0: ady = -ady
+        
+        if (col_x <= {FX_MIN} + 1) | (col_x >= {FX_MAX - PUCK_SIZE} - 1):
+            if dy > 0:
+                col_y = pady + {PADDLE_SIZE} + 2
+                col_vy = {PUCK_MAX_SPEED}
+            else:
+                col_y = pady - {PUCK_SIZE} - 2
+                col_vy = -{PUCK_MAX_SPEED}
+            # И отталкиваем от стены
+            if col_x <= {FX_MIN} + 1:
+                col_x = {FX_MIN}
+                col_vx = {PUCK_MAX_SPEED}
+            else:
+                col_x = {FX_MAX - PUCK_SIZE}
+                col_vx = -{PUCK_MAX_SPEED}
+            return
+            
+        if (col_y <= {FY_MIN} + 1) | (col_y >= {FY_MAX - PUCK_SIZE} - 1):
+            if dx > 0:
+                col_x = padx + {PADDLE_SIZE} + 2
+                col_vx = {PUCK_MAX_SPEED}
+            else:
+                col_x = padx - {PUCK_SIZE} - 2
+                col_vx = -{PUCK_MAX_SPEED}
+            if col_y <= {FY_MIN} + 1:
+                col_y = {FY_MIN}
+                col_vy = {PUCK_MAX_SPEED}
+            else:
+                col_y = {FY_MAX - PUCK_SIZE}
+                col_vy = -{PUCK_MAX_SPEED}
+            return
+
         if adx > ady:
             if dx > 0:
                 col_x = padx + {PADDLE_SIZE}
@@ -560,6 +677,38 @@ def animate_loser_fall():
         loser_fall = -1
         start_winner_banner(winner_banner_side)
 
+def draw_crown(bx, by, size):
+    idx = (size - {BANNER_SIZE}) >> 1
+    bh = crown_bh[idx]
+    tw = crown_tw[idx]
+    cw = crown_cw[idx]
+    ch = crown_ch[idx]
+    cx = crown_cx[idx]
+
+    addr = {rect[CROWN_BASE_ID].addr}
+    poke(addr + {RECT_X}, bx)
+    poke(addr + {RECT_Y}, by - bh)
+    poke(addr + {RECT_W}, size)
+    poke(addr + {RECT_H}, bh)
+
+    addr = {rect[CROWN_L_ID].addr}
+    poke(addr + {RECT_X}, bx)
+    poke(addr + {RECT_Y}, by - bh - bh + 1)
+    poke(addr + {RECT_W}, tw)
+    poke(addr + {RECT_H}, bh)
+
+    addr = {rect[CROWN_C_ID].addr}
+    poke(addr + {RECT_X}, bx + cx)
+    poke(addr + {RECT_Y}, by - bh - ch + 1)
+    poke(addr + {RECT_W}, cw)
+    poke(addr + {RECT_H}, ch)
+
+    addr = {rect[CROWN_R_ID].addr}
+    poke(addr + {RECT_X}, bx + size - tw)
+    poke(addr + {RECT_Y}, by - bh - bh + 1)
+    poke(addr + {RECT_W}, tw)
+    poke(addr + {RECT_H}, bh)
+
 def start_winner_banner(side):
     addr = {rect[WINNER_BANNER_ID].addr}
     poke(addr + {RECT_COLOR}, {COL_GRAY})
@@ -570,16 +719,11 @@ def start_winner_banner(side):
     winner_anim = 0
     winner_banner_side = side
     winner_banner_size = {BANNER_SIZE}
+    draw_crown({BANNER_X_START}, {BANNER_Y_START}, {BANNER_SIZE})
 
 def animate_winner_anim():
     t = winner_anim
     addr_b = {rect[WINNER_BANNER_ID].addr}
-    bx = {SCREEN_W // 2} - (winner_banner_size >> 1)
-    by = banner_pos_y[t] + ({BANNER_SIZE} >> 1) - (winner_banner_size >> 1)
-    poke(addr_b + {RECT_X}, bx)
-    poke(addr_b + {RECT_Y}, by)
-    poke(addr_b + {RECT_W}, winner_banner_size)
-    poke(addr_b + {RECT_H}, winner_banner_size)
     i = 0
     while i < 7:
         t_start = i * {WIN_START_INTERVAL}
@@ -619,6 +763,15 @@ def animate_winner_anim():
             poke(addr_pip + {RECT_X}, px)
             poke(addr_pip + {RECT_Y}, py)
         i += 1
+
+    bx = {SCREEN_W // 2} - (winner_banner_size >> 1)
+    by = banner_pos_y[t] + ({BANNER_SIZE} >> 1) - (winner_banner_size >> 1)
+    poke(addr_b + {RECT_X}, bx)
+    poke(addr_b + {RECT_Y}, by)
+    poke(addr_b + {RECT_W}, winner_banner_size)
+    poke(addr_b + {RECT_H}, winner_banner_size)
+    draw_crown(bx, by, winner_banner_size)
+
     winner_anim += 1
     if winner_anim > {WIN_TOTAL_TIME}:
         winner_anim = -1
@@ -630,6 +783,10 @@ def animate_winner_flash():
     winner_banner -= 1
     if winner_banner <= 0:
         poke({rect[WINNER_BANNER_ID].addr + RECT_X}, -100)
+        poke({rect[CROWN_BASE_ID].addr + RECT_X}, -100)
+        poke({rect[CROWN_L_ID].addr + RECT_X}, -100)
+        poke({rect[CROWN_C_ID].addr + RECT_X}, -100)
+        poke({rect[CROWN_R_ID].addr + RECT_X}, -100)
         winner_banner = -1
         finished = 1
         finished_timer = {RESET_DELAY}
@@ -720,6 +877,12 @@ winner_banner_size = 0
 
 pip_arc = {PIP_ARC}
 banner_pos_y = {BANNER_POS_Y}
+
+crown_bh = {CROWN_BH}
+crown_tw = {CROWN_TW}
+crown_cw = {CROWN_CW}
+crown_ch = {CROWN_CH}
+crown_cx = {CROWN_CX}
 
 player_pip_order = {PLAYER_PIP_ORDER}
 player_fly_x0 = {PLAYER_FLY_X0}
