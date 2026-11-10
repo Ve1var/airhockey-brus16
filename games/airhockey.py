@@ -1,6 +1,10 @@
 from brus16 import *
 import math
 
+from tools.brus16_cfg import KEY_DOWN, KEY_LEFT, KEY_MEM, KEY_RIGHT, KEY_UP, RECT_COLOR, RECT_H, RECT_MEM, RECT_SIZE, RECT_W, RECT_X, RECT_Y, SCREEN_H, SCREEN_W
+from tools.brus16_lib import rgb, save_game
+from tools.svgbits import rect
+
 # ============ Layout ============
 FW = 600
 FH = 350
