@@ -62,31 +62,75 @@ for t in range(GOAL_ANIM_FRAMES + 1):
     v = GOAL_ANIM_HEIGHT * 4 * t * (GOAL_ANIM_FRAMES - t) // (GOAL_ANIM_FRAMES * GOAL_ANIM_FRAMES)
     ARC.append(v)
 
-# Победный баннер
+FLYER_SIZE_START = PUCK_SIZE
+FLYER_SIZE_END = 10
+FLYER_SIZE_DELTA = FLYER_SIZE_START - FLYER_SIZE_END
+
+FLYER_CX_LEFT = FX_MIN + PUCK_HALF
+FLYER_CX_RIGHT = FX_MAX - PUCK_HALF
+FLYER_CY = SCREEN_H // 2
+
+PIP_SIZE = 10
+PIP_HALF = PIP_SIZE // 2
+PIP_GAP = 6
+PIP_Y = 8
+
+PIP_FLASH_PERIOD = 6
+PIP_FLASH_COUNT = 3
+
+# ============ Winner banner & fly-in ============
 BANNER_SIZE = 40
-BANNER_X = SCREEN_W // 2 - BANNER_SIZE // 2
-BANNER_Y = 8
+BANNER_X_START = SCREEN_W // 2 - BANNER_SIZE // 2   # 300
+BANNER_Y_START = 8
+BANNER_X_END = BANNER_X_START                        # не двигается по X
+BANNER_Y_END = 24                                    # сдвиг 16 вниз
+
 BANNER_DURATION = 120
 BANNER_FLASH_PERIOD = 10
 BANNER_FLASH_COUNT = 6
 
-# Летун 30 → 10
-FLYER_SIZE_START = PUCK_SIZE
-FLYER_SIZE_END = 10
-FLYER_SIZE_DELTA = FLYER_SIZE_START - FLYER_SIZE_END   # 20
+WIN_START_INTERVAL = 16
+WIN_FLIGHT_TIME = 32
+WIN_TOTAL_TIME = WIN_FLIGHT_TIME + 6 * WIN_START_INTERVAL   # 128
 
-FLYER_CX_LEFT = FX_MIN + PUCK_HALF    # 35
-FLYER_CX_RIGHT = FX_MAX - PUCK_HALF   # 605
-FLYER_CY = SCREEN_H // 2              # 240
+PIP_FLIGHT_HEIGHT = 40
+PIP_ARC = []
+for p in range(WIN_FLIGHT_TIME + 1):
+    v = PIP_FLIGHT_HEIGHT * 4 * p * (WIN_FLIGHT_TIME - p) // (WIN_FLIGHT_TIME * WIN_FLIGHT_TIME)
+    PIP_ARC.append(v)
 
-PIP_SIZE = 10
-PIP_HALF = PIP_SIZE // 2              # 5
-PIP_GAP = 6
-PIP_Y = 8
+# Пипсы в счёте
+PLAYER_PIPS_X = [20 + i * (PIP_SIZE + PIP_GAP) for i in range(WIN_SCORE)]
+AI_PIPS_X = [SCREEN_W - 20 - WIN_SCORE * (PIP_SIZE + PIP_GAP) + PIP_GAP + i * (PIP_SIZE + PIP_GAP) for i in range(WIN_SCORE)]
 
-# E2 — мигание пипса
-PIP_FLASH_PERIOD = 6
-PIP_FLASH_COUNT = 3
+def banner_y_at(t):
+    return BANNER_Y_START + (BANNER_Y_END - BANNER_Y_START) * t // WIN_TOTAL_TIME
+
+def pip_final_pos(k):
+    t_arrive = k * WIN_START_INTERVAL + WIN_FLIGHT_TIME
+    by = banner_y_at(t_arrive)
+    bx = BANNER_X_START  # не двигается по X
+    return bx + BANNER_SIZE // 2 - PIP_HALF, by + BANNER_SIZE // 2 - PIP_HALF
+
+# Порядок полёта: игрок — 6,5,4,3,2,1,0 (от центра к краю);
+#                 ИИ    — 0,1,2,3,4,5,6 (от центра к краю).
+PLAYER_PIP_ORDER = [6, 5, 4, 3, 2, 1, 0]
+AI_PIP_ORDER = [0, 1, 2, 3, 4, 5, 6]
+
+def build_traj(order, pips_x):
+    xs0, ys0, xs1, ys1 = [], [], [], []
+    for k, pip_idx in enumerate(order):
+        x0 = pips_x[pip_idx]
+        y0 = PIP_Y
+        x1, y1 = pip_final_pos(k)
+        xs0.append(x0)
+        ys0.append(y0)
+        xs1.append(x1)
+        ys1.append(y1)
+    return xs0, ys0, xs1, ys1
+
+PLAYER_FLY_X0, PLAYER_FLY_Y0, PLAYER_FLY_X1, PLAYER_FLY_Y1 = build_traj(PLAYER_PIP_ORDER, PLAYER_PIPS_X)
+AI_FLY_X0, AI_FLY_Y0, AI_FLY_X1, AI_FLY_Y1 = build_traj(AI_PIP_ORDER, AI_PIPS_X)
 
 # ============ Colors ============
 COL_WALL = rgb(0x7080a0)
@@ -96,6 +140,26 @@ COL_AI = rgb(0xff4040)
 COL_PUCK = rgb(0xffffff)
 COL_OFF = rgb(0x202028)
 COL_CENTER = rgb(0x505070)
+COL_GRAY = rgb(0x808080)
+
+PLAYER_PALETTE = [
+    rgb(0x6070a0),
+    rgb(0x5078c0),
+    rgb(0x4878d0),
+    rgb(0x4278e0),
+    rgb(0x4080f0),
+    rgb(0x4088ff),
+    COL_PLAYER,
+]
+AI_PALETTE = [
+    rgb(0xa07060),
+    rgb(0xc06858),
+    rgb(0xd86050),
+    rgb(0xe85848),
+    rgb(0xf05048),
+    rgb(0xf84848),
+    COL_AI,
+]
 
 # ============ Rects ============
 TOP_WALL = [1, FMX, FMY, FW, WT, COL_WALL]
@@ -114,11 +178,10 @@ PUCK = [1, PUCK_START_X, PUCK_START_Y, PUCK_SIZE, PUCK_SIZE, COL_PUCK]
 
 PLAYER_PIPS = []
 for i in range(WIN_SCORE):
-    PLAYER_PIPS += [1, 20 + i * (PIP_SIZE + PIP_GAP), PIP_Y, PIP_SIZE, PIP_SIZE, COL_OFF]
+    PLAYER_PIPS += [1, PLAYER_PIPS_X[i], PIP_Y, PIP_SIZE, PIP_SIZE, COL_OFF]
 AI_PIPS = []
 for i in range(WIN_SCORE):
-    x0 = SCREEN_W - 20 - WIN_SCORE * (PIP_SIZE + PIP_GAP) + PIP_GAP
-    AI_PIPS += [1, x0 + i * (PIP_SIZE + PIP_GAP), PIP_Y, PIP_SIZE, PIP_SIZE, COL_OFF]
+    AI_PIPS += [1, AI_PIPS_X[i], PIP_Y, PIP_SIZE, PIP_SIZE, COL_OFF]
 
 GOAL_FLYER = [1, -100, -100, FLYER_SIZE_START, FLYER_SIZE_START, 0]
 WINNER_BANNER = [1, -100, -100, BANNER_SIZE, BANNER_SIZE, 0]
@@ -157,8 +220,10 @@ def main():
             animate_goal()
         elif pip_flash >= 0:
             animate_pip_flash()
+        elif winner_anim >= 0:
+            animate_winner_anim()
         elif winner_banner >= 0:
-            animate_winner()
+            animate_winner_flash()
         elif finished:
             finished_timer -= 1
             if finished_timer <= 0:
@@ -185,11 +250,12 @@ def end_game():
     ai_timer = 0
     goal_anim = -1
     pip_flash = -1
+    winner_anim = -1
     winner_banner = -1
+    winner_banner_side = -1
     banner_flash_count = 0
     banner_flash_timer = 0
-    poke({rect[GOAL_FLYER_ID].addr + RECT_X}, -100)
-    poke({rect[WINNER_BANNER_ID].addr + RECT_X}, -100)
+    copy(rect_all, {RECT_MEM}, {len(RECTANGLES_ALL)})
     update_pips()
     reset_puck(-1)
 
@@ -442,18 +508,70 @@ def advance_after_goal(side):
             reset_puck(-1)
 
 def start_winner_banner(side):
-    c = {COL_PLAYER}
-    if side == 1:
-        c = {COL_AI}
     addr = {rect[WINNER_BANNER_ID].addr}
-    poke(addr + {RECT_COLOR}, c)
-    poke(addr + {RECT_X}, {BANNER_X})
-    poke(addr + {RECT_Y}, {BANNER_Y})
-    winner_banner = {BANNER_DURATION}
-    banner_flash_count = {BANNER_FLASH_COUNT}
-    banner_flash_timer = {BANNER_FLASH_PERIOD}
+    poke(addr + {RECT_COLOR}, {COL_GRAY})
+    poke(addr + {RECT_X}, {BANNER_X_START})
+    poke(addr + {RECT_Y}, {BANNER_Y_START})
+    poke(addr + {RECT_W}, {BANNER_SIZE})
+    poke(addr + {RECT_H}, {BANNER_SIZE})
+    winner_anim = 0
+    winner_banner_side = side
 
-def animate_winner():
+def animate_winner_anim():
+    t = winner_anim
+    addr_b = {rect[WINNER_BANNER_ID].addr}
+    # Баннер: движение по прямой
+    bx = {BANNER_X_START} + shra({BANNER_X_END - BANNER_X_START}, 1) * t >> 6
+    by = {BANNER_Y_START} + shra({BANNER_Y_END - BANNER_Y_START}, 1) * t >> 6
+    poke(addr_b + {RECT_X}, bx)
+    poke(addr_b + {RECT_Y}, by)
+    # Пипсы
+    i = 0
+    while i < 7:
+        t_start = i * {WIN_START_INTERVAL}
+        t_arrive = t_start + {WIN_FLIGHT_TIME}
+        if t == t_arrive:
+            if winner_banner_side == 0:
+                pip_idx = player_pip_order[i]
+                addr_pip = rect_addr({PLAYER_PIPS_ID} + pip_idx)
+                c = player_palette[i]
+            else:
+                pip_idx = ai_pip_order[i]
+                addr_pip = rect_addr({AI_PIPS_ID} + pip_idx)
+                c = ai_palette[i]
+            poke(addr_pip + {RECT_X}, -100)
+            poke(addr_b + {RECT_COLOR}, c)
+        elif (t >= t_start) & (t < t_arrive):
+            p = t - t_start
+            if winner_banner_side == 0:
+                pip_idx = player_pip_order[i]
+                x0 = player_fly_x0[i]
+                y0 = player_fly_y0[i]
+                x1 = player_fly_x1[i]
+                y1 = player_fly_y1[i]
+                addr_pip = rect_addr({PLAYER_PIPS_ID} + pip_idx)
+            else:
+                pip_idx = ai_pip_order[i]
+                x0 = ai_fly_x0[i]
+                y0 = ai_fly_y0[i]
+                x1 = ai_fly_x1[i]
+                y1 = ai_fly_y1[i]
+                addr_pip = rect_addr({AI_PIPS_ID} + pip_idx)
+            dx = x1 - x0
+            dy = y1 - y0
+            px = x0 + (shra(dx, 1) * p >> 4)
+            py = y0 + (shra(dy, 1) * p >> 4) - pip_arc[p]
+            poke(addr_pip + {RECT_X}, px)
+            poke(addr_pip + {RECT_Y}, py)
+        i += 1
+    winner_anim += 1
+    if winner_anim > {WIN_TOTAL_TIME}:
+        winner_anim = -1
+        winner_banner = {BANNER_DURATION}
+        banner_flash_count = {BANNER_FLASH_COUNT}
+        banner_flash_timer = {BANNER_FLASH_PERIOD}
+
+def animate_winner_flash():
     winner_banner -= 1
     if winner_banner <= 0:
         poke({rect[WINNER_BANNER_ID].addr + RECT_X}, -100)
@@ -534,10 +652,27 @@ pip_flash_pip = 0
 pip_flash_count = 0
 pip_flash_timer = 0
 
+winner_anim = -1
 winner_banner = -1
 winner_banner_side = -1
 banner_flash_count = 0
 banner_flash_timer = 0
+
+pip_arc = {PIP_ARC}
+
+player_pip_order = {PLAYER_PIP_ORDER}
+player_fly_x0 = {PLAYER_FLY_X0}
+player_fly_y0 = {PLAYER_FLY_Y0}
+player_fly_x1 = {PLAYER_FLY_X1}
+player_fly_y1 = {PLAYER_FLY_Y1}
+player_palette = {PLAYER_PALETTE}
+
+ai_pip_order = {AI_PIP_ORDER}
+ai_fly_x0 = {AI_FLY_X0}
+ai_fly_y0 = {AI_FLY_Y0}
+ai_fly_x1 = {AI_FLY_X1}
+ai_fly_y1 = {AI_FLY_Y1}
+ai_palette = {AI_PALETTE}
 
 rect_all = {RECTANGLES_ALL}
 '''
