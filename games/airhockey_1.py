@@ -78,20 +78,34 @@ PIP_Y = 8
 PIP_FLASH_PERIOD = 6
 PIP_FLASH_COUNT = 3
 
+# ============ Loser pip fall ============
+FALL_START_INTERVAL = 12          # 0.2 с при 60 fps
+FALL_FLIGHT_TIME = 48             # 0.8 с
+FALL_TOTAL_TIME = 6 * FALL_START_INTERVAL + FALL_FLIGHT_TIME   # 120
+FALL_END_Y = SCREEN_H + PIP_SIZE  # 490
+FALL_BUMP = 45
+
+FALL_ARC = []
+for p in range(FALL_FLIGHT_TIME + 1):
+    bump = 4 * FALL_BUMP * p * (FALL_FLIGHT_TIME - p) // (FALL_FLIGHT_TIME * FALL_FLIGHT_TIME)
+    fall = (FALL_END_Y - PIP_Y) * p * p // (FALL_FLIGHT_TIME * FALL_FLIGHT_TIME)
+    FALL_ARC.append(PIP_Y - bump + fall)
+
+FALL_ORDER = [6, 5, 4, 3, 2, 1, 0]
+
 # ============ Winner banner & fly-in ============
 BANNER_SIZE = 40
 BANNER_X_START = SCREEN_W // 2 - BANNER_SIZE // 2   # 300
 BANNER_Y_START = 8
-BANNER_X_END = BANNER_X_START                        # не двигается по X
-BANNER_Y_END = 24                                    # сдвиг 16 вниз
+BANNER_Y_END = (SCREEN_H - BANNER_SIZE) // 2   # = 220
 
 BANNER_DURATION = 120
 BANNER_FLASH_PERIOD = 10
 BANNER_FLASH_COUNT = 6
 
-WIN_START_INTERVAL = 16
+WIN_START_INTERVAL = 30
 WIN_FLIGHT_TIME = 32
-WIN_TOTAL_TIME = WIN_FLIGHT_TIME + 6 * WIN_START_INTERVAL   # 128
+WIN_TOTAL_TIME = 6 * WIN_START_INTERVAL + WIN_FLIGHT_TIME   # 212
 
 PIP_FLIGHT_HEIGHT = 40
 PIP_ARC = []
@@ -99,38 +113,36 @@ for p in range(WIN_FLIGHT_TIME + 1):
     v = PIP_FLIGHT_HEIGHT * 4 * p * (WIN_FLIGHT_TIME - p) // (WIN_FLIGHT_TIME * WIN_FLIGHT_TIME)
     PIP_ARC.append(v)
 
-# Пипсы в счёте
 PLAYER_PIPS_X = [20 + i * (PIP_SIZE + PIP_GAP) for i in range(WIN_SCORE)]
-AI_PIPS_X = [SCREEN_W - 20 - WIN_SCORE * (PIP_SIZE + PIP_GAP) + PIP_GAP + i * (PIP_SIZE + PIP_GAP) for i in range(WIN_SCORE)]
+AI_PIPS_X = [SCREEN_W - 20 - PIP_SIZE - i * (PIP_SIZE + PIP_GAP) for i in range(WIN_SCORE)]
 
 def banner_y_at(t):
     return BANNER_Y_START + (BANNER_Y_END - BANNER_Y_START) * t // WIN_TOTAL_TIME
 
+BANNER_POS_Y = [banner_y_at(t) for t in range(WIN_TOTAL_TIME + 1)]
+
 def pip_final_pos(k):
     t_arrive = k * WIN_START_INTERVAL + WIN_FLIGHT_TIME
     by = banner_y_at(t_arrive)
-    bx = BANNER_X_START  # не двигается по X
-    return bx + BANNER_SIZE // 2 - PIP_HALF, by + BANNER_SIZE // 2 - PIP_HALF
+    return BANNER_X_START + BANNER_SIZE // 2 - PIP_HALF, by + BANNER_SIZE // 2 - PIP_HALF
 
-# Порядок полёта: игрок — 6,5,4,3,2,1,0 (от центра к краю);
-#                 ИИ    — 0,1,2,3,4,5,6 (от центра к краю).
 PLAYER_PIP_ORDER = [6, 5, 4, 3, 2, 1, 0]
-AI_PIP_ORDER = [0, 1, 2, 3, 4, 5, 6]
+AI_PIP_ORDER = [6, 5, 4, 3, 2, 1, 0]
 
 def build_traj(order, pips_x):
-    xs0, ys0, xs1, ys1 = [], [], [], []
+    xs0, ys0, xq, yq = [], [], [], []
     for k, pip_idx in enumerate(order):
         x0 = pips_x[pip_idx]
         y0 = PIP_Y
         x1, y1 = pip_final_pos(k)
         xs0.append(x0)
         ys0.append(y0)
-        xs1.append(x1)
-        ys1.append(y1)
-    return xs0, ys0, xs1, ys1
+        xq.append((x1 - x0) * 64 // WIN_FLIGHT_TIME)
+        yq.append((y1 - y0) * 64 // WIN_FLIGHT_TIME)
+    return xs0, ys0, xq, yq
 
-PLAYER_FLY_X0, PLAYER_FLY_Y0, PLAYER_FLY_X1, PLAYER_FLY_Y1 = build_traj(PLAYER_PIP_ORDER, PLAYER_PIPS_X)
-AI_FLY_X0, AI_FLY_Y0, AI_FLY_X1, AI_FLY_Y1 = build_traj(AI_PIP_ORDER, AI_PIPS_X)
+PLAYER_FLY_X0, PLAYER_FLY_Y0, PLAYER_FLY_XQ, PLAYER_FLY_YQ = build_traj(PLAYER_PIP_ORDER, PLAYER_PIPS_X)
+AI_FLY_X0, AI_FLY_Y0, AI_FLY_XQ, AI_FLY_YQ = build_traj(AI_PIP_ORDER, AI_PIPS_X)
 
 # ============ Colors ============
 COL_WALL = rgb(0x7080a0)
@@ -141,6 +153,10 @@ COL_PUCK = rgb(0xffffff)
 COL_OFF = rgb(0x202028)
 COL_CENTER = rgb(0x505070)
 COL_GRAY = rgb(0x808080)
+COL_WALL_DIM = rgb(0x384050)
+COL_PLAYER_DIM = rgb(0x204080)
+COL_AI_DIM = rgb(0x802020)
+COL_GOAL_DIM = rgb(0x208040)
 
 PLAYER_PALETTE = [
     rgb(0x6070a0),
@@ -220,6 +236,8 @@ def main():
             animate_goal()
         elif pip_flash >= 0:
             animate_pip_flash()
+        elif loser_fall >= 0:
+            animate_loser_fall()
         elif winner_anim >= 0:
             animate_winner_anim()
         elif winner_banner >= 0:
@@ -250,6 +268,7 @@ def end_game():
     ai_timer = 0
     goal_anim = -1
     pip_flash = -1
+    loser_fall = -1
     winner_anim = -1
     winner_banner = -1
     winner_banner_side = -1
@@ -498,14 +517,48 @@ def animate_pip_flash():
 def advance_after_goal(side):
     if side == 0:
         if player_score >= {WIN_SCORE}:
-            start_winner_banner(0)
+            start_loser_fall(0)
         else:
             reset_puck(1)
     else:
         if ai_score >= {WIN_SCORE}:
-            start_winner_banner(1)
+            start_loser_fall(1)
         else:
             reset_puck(-1)
+
+def start_loser_fall(winner_side):
+    winner_banner_side = winner_side
+    loser_fall = 0
+    poke({rect[TOP_WALL_ID].addr + RECT_COLOR}, {COL_WALL_DIM})
+    poke({rect[BOT_WALL_ID].addr + RECT_COLOR}, {COL_WALL_DIM})
+    poke({rect[LEFT_WALL_T_ID].addr + RECT_COLOR}, {COL_WALL_DIM})
+    poke({rect[LEFT_WALL_B_ID].addr + RECT_COLOR}, {COL_WALL_DIM})
+    poke({rect[RIGHT_WALL_T_ID].addr + RECT_COLOR}, {COL_WALL_DIM})
+    poke({rect[RIGHT_WALL_B_ID].addr + RECT_COLOR}, {COL_WALL_DIM})
+    poke({rect[LEFT_GOAL_ID].addr + RECT_COLOR}, {COL_GOAL_DIM})
+    poke({rect[RIGHT_GOAL_ID].addr + RECT_COLOR}, {COL_GOAL_DIM})
+    poke({rect[PLAYER_PAD_ID].addr + RECT_COLOR}, {COL_PLAYER_DIM})
+    poke({rect[AI_PAD_ID].addr + RECT_COLOR}, {COL_AI_DIM})
+
+def animate_loser_fall():
+    t = loser_fall
+    loser_pips_id = {AI_PIPS_ID}
+    if winner_banner_side == 1:
+        loser_pips_id = {PLAYER_PIPS_ID}
+    k = 0
+    while k < 7:
+        t_start = k * {FALL_START_INTERVAL}
+        t_end = t_start + {FALL_FLIGHT_TIME}
+        if (t >= t_start) & (t <= t_end):
+            p = t - t_start
+            pip_idx = fall_order[k]
+            addr = rect_addr(loser_pips_id + pip_idx)
+            poke(addr + {RECT_Y}, fall_arc[p])
+        k += 1
+    loser_fall += 1
+    if loser_fall > {FALL_TOTAL_TIME}:
+        loser_fall = -1
+        start_winner_banner(winner_banner_side)
 
 def start_winner_banner(side):
     addr = {rect[WINNER_BANNER_ID].addr}
@@ -516,16 +569,17 @@ def start_winner_banner(side):
     poke(addr + {RECT_H}, {BANNER_SIZE})
     winner_anim = 0
     winner_banner_side = side
+    winner_banner_size = {BANNER_SIZE}
 
 def animate_winner_anim():
     t = winner_anim
     addr_b = {rect[WINNER_BANNER_ID].addr}
-    # Баннер: движение по прямой
-    bx = {BANNER_X_START} + shra({BANNER_X_END - BANNER_X_START}, 1) * t >> 6
-    by = {BANNER_Y_START} + shra({BANNER_Y_END - BANNER_Y_START}, 1) * t >> 6
+    bx = {SCREEN_W // 2} - (winner_banner_size >> 1)
+    by = banner_pos_y[t] + ({BANNER_SIZE} >> 1) - (winner_banner_size >> 1)
     poke(addr_b + {RECT_X}, bx)
     poke(addr_b + {RECT_Y}, by)
-    # Пипсы
+    poke(addr_b + {RECT_W}, winner_banner_size)
+    poke(addr_b + {RECT_H}, winner_banner_size)
     i = 0
     while i < 7:
         t_start = i * {WIN_START_INTERVAL}
@@ -541,26 +595,27 @@ def animate_winner_anim():
                 c = ai_palette[i]
             poke(addr_pip + {RECT_X}, -100)
             poke(addr_b + {RECT_COLOR}, c)
+            winner_banner_size += 2
         elif (t >= t_start) & (t < t_arrive):
             p = t - t_start
             if winner_banner_side == 0:
                 pip_idx = player_pip_order[i]
                 x0 = player_fly_x0[i]
                 y0 = player_fly_y0[i]
-                x1 = player_fly_x1[i]
-                y1 = player_fly_y1[i]
+                xq = player_fly_xq[i]
+                yq = player_fly_yq[i]
                 addr_pip = rect_addr({PLAYER_PIPS_ID} + pip_idx)
             else:
                 pip_idx = ai_pip_order[i]
                 x0 = ai_fly_x0[i]
                 y0 = ai_fly_y0[i]
-                x1 = ai_fly_x1[i]
-                y1 = ai_fly_y1[i]
+                xq = ai_fly_xq[i]
+                yq = ai_fly_yq[i]
                 addr_pip = rect_addr({AI_PIPS_ID} + pip_idx)
-            dx = x1 - x0
-            dy = y1 - y0
-            px = x0 + (shra(dx, 1) * p >> 4)
-            py = y0 + (shra(dy, 1) * p >> 4) - pip_arc[p]
+            dx_shifted = shra(xq * p, 6)
+            dy_shifted = shra(yq * p, 6)
+            px = x0 + dx_shifted
+            py = y0 + dy_shifted + pip_arc[p]
             poke(addr_pip + {RECT_X}, px)
             poke(addr_pip + {RECT_Y}, py)
         i += 1
@@ -658,23 +713,32 @@ winner_banner_side = -1
 banner_flash_count = 0
 banner_flash_timer = 0
 
+loser_fall = -1
+fall_arc = {FALL_ARC}
+fall_order = {FALL_ORDER}
+winner_banner_size = 0
+
 pip_arc = {PIP_ARC}
+banner_pos_y = {BANNER_POS_Y}
 
 player_pip_order = {PLAYER_PIP_ORDER}
 player_fly_x0 = {PLAYER_FLY_X0}
 player_fly_y0 = {PLAYER_FLY_Y0}
-player_fly_x1 = {PLAYER_FLY_X1}
-player_fly_y1 = {PLAYER_FLY_Y1}
+player_fly_xq = {PLAYER_FLY_XQ}
+player_fly_yq = {PLAYER_FLY_YQ}
 player_palette = {PLAYER_PALETTE}
 
 ai_pip_order = {AI_PIP_ORDER}
 ai_fly_x0 = {AI_FLY_X0}
 ai_fly_y0 = {AI_FLY_Y0}
-ai_fly_x1 = {AI_FLY_X1}
-ai_fly_y1 = {AI_FLY_Y1}
+ai_fly_xq = {AI_FLY_XQ}
+ai_fly_yq = {AI_FLY_YQ}
 ai_palette = {AI_PALETTE}
 
 rect_all = {RECTANGLES_ALL}
 '''
 
 save_game('airhockey.bin', main + base + fields)
+
+# python games\airhockey_1.py
+# .\brus16.exe airhockey.bin
