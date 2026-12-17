@@ -1,7 +1,7 @@
 from brus16 import *
 import math
 
-# ============ Layout ============
+# Константы
 FW = 600
 FH = 350
 WT = 6
@@ -44,7 +44,7 @@ PUCK_START_Y = SCREEN_H // 2 - PUCK_HALF
 WIN_SCORE = 7
 RESET_DELAY = 30
 
-# ============ Angle table ============
+# Поле
 ANGLE_VX = []
 ANGLE_VY = []
 for angle in range(25, 80, 10):
@@ -54,7 +54,7 @@ for angle in range(25, 80, 10):
 ANGLE_COUNT = len(ANGLE_VX)
 RNG_SEED = 20077
 
-# ============ Goal animation ============
+# Анимация гола (засчет функции заранее)
 GOAL_ANIM_FRAMES = 64
 GOAL_ANIM_HEIGHT = 70
 ARC = []
@@ -78,7 +78,7 @@ PIP_Y = 8
 PIP_FLASH_PERIOD = 6
 PIP_FLASH_COUNT = 3
 
-# ============ Loser pip fall ============
+# Конец игры
 FALL_START_INTERVAL = 12          # 0.2 с при 60 fps
 FALL_FLIGHT_TIME = 48             # 0.8 с
 FALL_TOTAL_TIME = 6 * FALL_START_INTERVAL + FALL_FLIGHT_TIME   # 120
@@ -93,7 +93,6 @@ for p in range(FALL_FLIGHT_TIME + 1):
 
 FALL_ORDER = [6, 5, 4, 3, 2, 1, 0]
 
-# ============ Winner banner & fly-in ============
 BANNER_SIZE = 40
 BANNER_X_START = SCREEN_W // 2 - BANNER_SIZE // 2   # 300
 BANNER_Y_START = 8
@@ -102,6 +101,8 @@ BANNER_Y_END = (SCREEN_H - BANNER_SIZE) // 2   # = 220
 BANNER_DURATION = 120
 BANNER_FLASH_PERIOD = 10
 BANNER_FLASH_COUNT = 6
+
+# Анимация победы
 
 WIN_START_INTERVAL = 30
 WIN_FLIGHT_TIME = 32
@@ -144,7 +145,6 @@ def build_traj(order, pips_x):
 PLAYER_FLY_X0, PLAYER_FLY_Y0, PLAYER_FLY_XQ, PLAYER_FLY_YQ = build_traj(PLAYER_PIP_ORDER, PLAYER_PIPS_X)
 AI_FLY_X0, AI_FLY_Y0, AI_FLY_XQ, AI_FLY_YQ = build_traj(AI_PIP_ORDER, AI_PIPS_X)
 
-# ============ Crown dimensions ============
 BANNER_SIZE_FINAL = BANNER_SIZE + 2 * WIN_SCORE
 CROWN_BH = []
 CROWN_TW = []
@@ -163,7 +163,7 @@ for s in range(BANNER_SIZE, BANNER_SIZE_FINAL + 1, 2):
     CROWN_CH.append(ch)
     CROWN_CX.append(cx)
 
-# ============ Colors ============
+# Цвета
 COL_WALL = rgb(0x7080a0)
 COL_GOAL = rgb(0x40ff80)
 COL_PLAYER = rgb(0x4080ff)
@@ -197,7 +197,7 @@ AI_PALETTE = [
     COL_AI,
 ]
 
-# ============ Rects ============
+# Прямоугольники
 TOP_WALL = [1, FMX, FMY, FW, WT, COL_WALL]
 BOT_WALL = [1, FMX, FMY + FH - WT, FW, WT, COL_WALL]
 LEFT_WALL_T = [1, FMX, FMY + WT, WT, GOAL_Y1 - FMY - WT, COL_WALL]
@@ -227,7 +227,7 @@ CROWN_L = [1, -100, -100, 1, 1, COL_CROWN]
 CROWN_C = [1, -100, -100, 1, 1, COL_CROWN]
 CROWN_R = [1, -100, -100, 1, 1, COL_CROWN]
 
-# ============ IDs ============
+# ID
 def next_id(id, data):
     return id + len(data) // RECT_SIZE
 
